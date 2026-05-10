@@ -1,8 +1,16 @@
 .venv/
 __pycache__/
 *.pyc
-data/
+/data/
 .env
 .DS_Store
 .claude/
 .python-version
+
+# Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
