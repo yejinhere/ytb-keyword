@@ -28,6 +28,7 @@ class ScoringConfig:
     noise_avg_score: float
     accel_min_weeks: int
     seasonality_enabled: bool
+    abusive: dict
 
 
 def load_config(path: Path = CONFIG_PATH) -> ScoringConfig:
@@ -38,6 +39,7 @@ def load_config(path: Path = CONFIG_PATH) -> ScoringConfig:
         noise_avg_score=raw["thresholds"]["noise_avg_score"],
         accel_min_weeks=raw["thresholds"]["accel_min_weeks"],
         seasonality_enabled=raw["seasonality"]["enabled"],
+        abusive=raw.get("abusive", {"enabled": False}),
     )
 
 
@@ -92,55 +94,117 @@ def compute_acceleration(values: list[float], min_weeks: int) -> float | None:
     return float(diff2.iloc[-7:].mean())
 
 
-def score_row(row: pd.Series, config: ScoringConfig, trend_4w: float = 0.0) -> dict:
+def score_row(row: pd.Series, config: ScoringConfig, trend_4w: float = 0.0,
+              review_growth: float = 0.0) -> dict:
     """한 키워드 행에 대한 점수 컴포넌트 + 합산."""
     w = config.weights
     status_score = status_to_score(row.get("status"), row.get("rank_fluctuation", 0), config.status_score_map)
     position_score = compute_position_score(int(row.get("rank", 0)))
     fluct_abs = abs(int(row.get("rank_fluctuation") or 0))
-    # status가 있는 경우만 fluctuation을 별도 component로 (방향성은 status가 가짐)
+    # 리뷰 성장률 점수: 100x 스케일 (0.05 = 5% → 5)
+    review_score = max(0.0, float(review_growth)) * 100
     components = {
         "status_score": status_score * w.get("status_signal", 0),
         "fluctuation_score": (fluct_abs if row.get("status") in ("UP", "DOWN") else 0) * w.get("rank_fluctuation", 0),
         "position_score": position_score * w.get("rank_position", 0),
         "google_trends_4w": float(trend_4w) * w.get("google_trends_4w", 0),
+        "review_growth_score": review_score * w.get("review_growth", 0),
     }
     raw = sum(components.values())
     return {"raw_score": raw, "components": components}
+
+
+def is_abusive(row: pd.Series, review_growth: float | None, config: ScoringConfig) -> bool:
+    """SIGNAL-02: 검색은 급등하는데 리뷰는 정체 → 인위 트래픽 의심.
+
+    review_growth가 None(이전 데이터 부재)이면 판정 불가 → False.
+    """
+    rules = config.abusive
+    if not rules.get("enabled"):
+        return False
+    if review_growth is None:
+        return False
+    status = row.get("status") or ""
+    if status not in rules.get("status_in", []):
+        return False
+    if status == "UP" and abs(int(row.get("rank_fluctuation") or 0)) < rules.get("rank_fluctuation_min", 0):
+        return False
+    if review_growth >= rules.get("review_growth_max", 1.0):
+        return False
+    return True
 
 
 def compute_keyword_scores(
     df: pd.DataFrame,
     config: ScoringConfig | None = None,
     trends_lookup: dict[str, float] | None = None,
+    review_growth_lookup: dict[str, float | None] | None = None,
 ) -> pd.DataFrame:
     """키워드별 점수 계산.
 
-    df: 한 스냅샷의 long-format 키워드 (rank, status, rank_fluctuation, title, source, ...).
-    trends_lookup: keyword -> google_trends_4w_rate (없으면 0).
+    df: 한 스냅샷의 long-format 키워드.
+    trends_lookup: keyword -> google_trends_4w_rate.
+    review_growth_lookup: (keyword, source) -> review growth ratio (None이면 판정불가).
     """
     if config is None:
         config = load_config()
     if df.empty:
-        return df.assign(raw_score=[], normalized_score=[], status_score=[], fluctuation_score=[], position_score=[], google_trends_4w=[], noise_label=[])
+        empty_cols = ["raw_score", "normalized_score", "status_score", "fluctuation_score",
+                      "position_score", "google_trends_4w", "review_growth_score",
+                      "noise_label", "abusive_label", "review_growth"]
+        return df.assign(**{c: [] for c in empty_cols})
 
     trends_lookup = trends_lookup or {}
+    review_growth_lookup = review_growth_lookup or {}
     rows = []
     for _, row in df.iterrows():
-        s = score_row(row, config, trend_4w=trends_lookup.get(row.get("title"), 0.0))
+        kw = row.get("title")
+        src = row.get("source")
+        rg = review_growth_lookup.get((kw, src))
+        s = score_row(row, config, trend_4w=trends_lookup.get(kw, 0.0), review_growth=(rg or 0.0))
         rec = {
-            "title": row.get("title"),
-            "source": row.get("source"),
+            "title": kw,
+            "source": src,
             "rank": row.get("rank"),
             "raw_score": s["raw_score"],
+            "review_growth": rg,
+            "abusive_label": is_abusive(row, rg, config),
             **s["components"],
         }
         rows.append(rec)
     out = pd.DataFrame(rows)
-    # 정규화: source 단위로 0-100 (각 소스의 max로 나눔)
     if not out.empty:
         out["normalized_score"] = out.groupby("source")["raw_score"].transform(
             lambda x: 100 * (x - x.min()) / (x.max() - x.min()) if x.max() != x.min() else 50.0
         )
         out["noise_label"] = out["normalized_score"] < config.noise_avg_score
+    return out
+
+
+def compute_review_growth_lookup(reviews_df: pd.DataFrame, source: str = "naver_smartstore",
+                                 min_history_days: int = 1) -> dict[tuple[str, str], float | None]:
+    """reviews_daily.csv → {(keyword, source): growth_ratio} or None.
+
+    growth_ratio = (today_reviews - prev_reviews) / max(1, prev_reviews)
+    이전 데이터가 없으면 None (라벨 판정 불가).
+    """
+    if reviews_df.empty:
+        return {}
+    out: dict[tuple[str, str], float | None] = {}
+    # 키워드별로 collected_at 기준 정렬, 각 cambo_id 안에서 최근/직전 합산
+    rdf = reviews_df.copy()
+    rdf["date"] = rdf["collected_at"].astype(str).str[:10]
+    # 같은 키워드가 여러 cambo에 있을 수 있음 — 키워드 단위로 합산
+    daily = rdf.groupby(["keyword", "date"], as_index=False)["total_reviews"].sum()
+    for kw, grp in daily.groupby("keyword"):
+        grp = grp.sort_values("date")
+        if len(grp) < min_history_days + 1:
+            out[(kw, source)] = None
+            continue
+        today_val = float(grp.iloc[-1]["total_reviews"])
+        prev_val = float(grp.iloc[-2]["total_reviews"])
+        if prev_val <= 0:
+            out[(kw, source)] = None
+            continue
+        out[(kw, source)] = (today_val - prev_val) / prev_val
     return out

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from khunter.collectors import naver_best, naver_datalab
-from khunter.collectors import google_trends
+from khunter.collectors import google_trends, snxbest_reviews
 from khunter.repositories.snapshot_repo import append_snapshots, load_all
 
 LOG_PATH = ROOT / "data" / "logs" / "collect.log"
@@ -55,9 +55,26 @@ def main() -> int:
     # 3) Google Trends — best-effort. 실패해도 진행.
     df = load_all()
     unique_kws = sorted(set(df["title"].dropna().tolist())) if not df.empty else []
-    trends = google_trends.fetch_keyword_trends(unique_kws[:40])  # 메모리/시간 제한 — top 40
+    trends = google_trends.fetch_keyword_trends(unique_kws[:40])
     n_trend_rows = google_trends.append_trends_csv(trends)
     print(f"google_trends: status={trends['status']} rows={n_trend_rows} error={trends.get('error')}")
+
+    # 4) snxbest 리뷰수 (Phase 4 SIGNAL-01) — snxbest 캠브의 가장 최근 스냅샷에서 rank_id 가져옴
+    snx_latest = df[
+        (df["source"] == "naver_smartstore")
+        & (df["collected_at"] == df[df["source"] == "naver_smartstore"]["collected_at"].max())
+    ].copy() if not df.empty else df
+    if not snx_latest.empty:
+        # 컬럼명 매핑: snapshot_repo는 cambo_id 없음 → cambo_id 합성
+        snx_latest["cambo_id"] = snx_latest.apply(
+            lambda r: f"{'diet' if r['category_id'] == '50000024' else 'health'}_{r['age_type'].lower()}",
+            axis=1,
+        )
+        rev_df = snxbest_reviews.fetch_reviews_for_keywords(snx_latest, top_n=10)
+        n_rev_rows = snxbest_reviews.append_reviews(rev_df)
+        print(f"snxbest_reviews: rows={n_rev_rows}")
+    else:
+        n_rev_rows = 0
 
     success = [s.cambo_id for s in all_snaps if s.status == "success"]
     partial = [s.cambo_id for s in all_snaps if s.status == "partial"]

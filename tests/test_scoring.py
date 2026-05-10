@@ -8,14 +8,18 @@ import pandas as pd
 from khunter.scoring import (
     ScoringConfig, status_to_score, compute_position_score,
     compute_4w_rate, compute_acceleration, score_row, compute_keyword_scores,
+    is_abusive, compute_review_growth_lookup,
 )
 
 CONFIG = ScoringConfig(
-    weights={"status_signal": 1.0, "rank_fluctuation": 0.4, "rank_position": 0.3, "google_trends_4w": 0.1},
+    weights={"status_signal": 1.0, "rank_fluctuation": 0.4, "rank_position": 0.3,
+             "google_trends_4w": 0.1, "review_growth": 0.5},
     status_score_map={"UP": 1.0, "DOWN": -1.0, "NEW": 2.0, "SOAR": 3.0, "STAY": 0.0, "SAME": 0.0},
     noise_avg_score=30,
     accel_min_weeks=8,
     seasonality_enabled=False,
+    abusive={"enabled": True, "status_in": ["SOAR", "UP"], "rank_fluctuation_min": 5,
+             "review_growth_max": 0.02, "min_history_days": 2},
 )
 
 
@@ -94,6 +98,44 @@ def test_compute_keyword_scores_normalizes_per_source():
     # source y는 single row → 50.0 (max==min branch)
     c = out[out["source"] == "y"].iloc[0]
     assert c["normalized_score"] == 50.0
+
+
+def test_abusive_soar_with_no_review_growth():
+    row = pd.Series({"status": "SOAR", "rank_fluctuation": 8})
+    assert is_abusive(row, review_growth=0.005, config=CONFIG) is True  # 0.5% 성장 < 2% threshold
+
+
+def test_abusive_skipped_when_growth_unknown():
+    row = pd.Series({"status": "SOAR", "rank_fluctuation": 8})
+    assert is_abusive(row, review_growth=None, config=CONFIG) is False  # 데이터 부재 → 판정 안 함
+
+
+def test_abusive_up_needs_min_fluctuation():
+    row = pd.Series({"status": "UP", "rank_fluctuation": 2})
+    # 변동 폭 2 < 임계값 5 → 검색 급등으로 안 봄
+    assert is_abusive(row, review_growth=0.0, config=CONFIG) is False
+
+
+def test_abusive_high_review_growth_clears_label():
+    row = pd.Series({"status": "SOAR", "rank_fluctuation": 0})
+    assert is_abusive(row, review_growth=0.10, config=CONFIG) is False  # 10% 성장 → 정상
+
+
+def test_review_growth_lookup_first_day_is_none():
+    rdf = pd.DataFrame([
+        {"keyword": "k1", "collected_at": "2026-05-10T00:00:00Z", "total_reviews": 100},
+    ])
+    out = compute_review_growth_lookup(rdf, source="naver_smartstore", min_history_days=1)
+    assert out[("k1", "naver_smartstore")] is None
+
+
+def test_review_growth_lookup_two_days_computes():
+    rdf = pd.DataFrame([
+        {"keyword": "k1", "collected_at": "2026-05-09T00:00:00Z", "total_reviews": 100},
+        {"keyword": "k1", "collected_at": "2026-05-10T00:00:00Z", "total_reviews": 110},
+    ])
+    out = compute_review_growth_lookup(rdf, source="naver_smartstore", min_history_days=1)
+    assert abs(out[("k1", "naver_smartstore")] - 0.10) < 1e-9
 
 
 def test_noise_label_below_threshold():

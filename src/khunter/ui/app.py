@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
 
 from khunter.repositories.snapshot_repo import load_all, latest_run_meta
-from khunter.scoring import compute_keyword_scores, load_config
+from khunter.scoring import compute_keyword_scores, load_config, compute_review_growth_lookup
+from khunter.collectors.snxbest_reviews import load_reviews
 
 st.set_page_config(page_title="Keyword Hunter", page_icon="🎯", layout="wide")
 
@@ -19,6 +20,7 @@ st.caption("중년 건강기능식품 · 다이어트식품 — 네이버 베스
 df = load_all()
 meta = latest_run_meta()
 config = load_config()
+reviews_df = load_reviews()
 
 # 트렌드 CSV 로드 (없으면 빈 DataFrame)
 trends_path = ROOT / "data" / "processed" / "trends_daily.csv"
@@ -90,14 +92,64 @@ if not trends_df.empty:
             if not older_slice.empty and older_slice.mean() > 0:
                 trends_lookup[kw] = float((recent - older_slice.mean()) / older_slice.mean() * 100)
 
-scores = compute_keyword_scores(view, config=config, trends_lookup=trends_lookup)
-view = view.merge(scores[["title", "source", "raw_score", "normalized_score", "noise_label"]],
-                  on=["title", "source"], how="left")
+review_growth_lookup = compute_review_growth_lookup(
+    reviews_df, source="naver_smartstore",
+    min_history_days=config.abusive.get("min_history_days", 1),
+)
+# datalab도 동일 키워드로 lookup 공유
+review_growth_lookup_dl = {(k, "naver_datalab"): v for (k, _), v in review_growth_lookup.items()}
+review_growth_lookup.update(review_growth_lookup_dl)
+
+scores = compute_keyword_scores(view, config=config, trends_lookup=trends_lookup,
+                                review_growth_lookup=review_growth_lookup)
+view = view.merge(
+    scores[["title", "source", "raw_score", "normalized_score", "noise_label",
+            "abusive_label", "review_growth"]],
+    on=["title", "source"], how="left",
+)
 
 if hide_noise:
     view = view[~view["noise_label"].fillna(False)]
 
 view = view.sort_values(["normalized_score"], ascending=False).reset_index(drop=True)
+
+# UI-07: 이번 주 추천 TOP N (스코어 상위)
+st.subheader("🏆 추천 TOP N — 콘텐츠 후보")
+topn_cols = st.columns([1, 1, 4])
+with topn_cols[0]:
+    n_top = st.slider("N", min_value=5, max_value=20, value=10, step=1)
+with topn_cols[1]:
+    exclude_abusive = st.checkbox("의심 트래픽 제외", value=False, help="UI-08: 라벨만, 자동필터는 사용자 선택")
+top_view = view.copy()
+if exclude_abusive:
+    top_view = top_view[~top_view["abusive_label"].fillna(False)]
+top_view = top_view.head(n_top)
+
+abusive_count = int(view["abusive_label"].fillna(False).sum())
+if abusive_count > 0:
+    st.caption(f"⚠️ 인위 트래픽 의심 키워드 {abusive_count}개 — 검색 급등 대비 리뷰 정체 패턴")
+elif reviews_df.empty:
+    st.caption("ℹ️ 리뷰 데이터 누적 중. 2일치 누적 후부터 어뷰징 라벨 판정 가능.")
+else:
+    st.caption("✅ 의심 트래픽 패턴 없음 (또는 비교용 이전 데이터 부재)")
+
+display_top = ["normalized_score", "rank", "title", "source", "status", "rank_fluctuation",
+               "review_growth", "noise_label", "abusive_label", "category_name", "age_type"]
+top_column_config = {
+    "normalized_score": st.column_config.ProgressColumn("점수", min_value=0, max_value=100, format="%.0f"),
+    "rank": st.column_config.NumberColumn("순위", width="small"),
+    "title": st.column_config.TextColumn("키워드", width="medium"),
+    "source": st.column_config.TextColumn("소스", width="small"),
+    "status": st.column_config.TextColumn("상태", width="small"),
+    "rank_fluctuation": st.column_config.NumberColumn("변동", width="small"),
+    "review_growth": st.column_config.NumberColumn("리뷰성장", format="%.2f", help="(today-prev)/prev. 빈 값 = 데이터 부재"),
+    "noise_label": st.column_config.CheckboxColumn("노이즈?", width="small"),
+    "abusive_label": st.column_config.CheckboxColumn("의심?", width="small", help="검색 급등 + 리뷰 정체"),
+    "category_name": st.column_config.TextColumn("대분류"),
+    "age_type": st.column_config.TextColumn("연령"),
+}
+st.dataframe(top_view[display_top], hide_index=True, use_container_width=True, column_config=top_column_config)
+st.markdown("---")
 
 header_suffix = f" — 최근 스냅샷 {latest_ts_for_day}" if n_snapshots_today > 1 else ""
 st.subheader(f"키워드 리스트 — {selected_date}  ({len(view)} rows){header_suffix}")
@@ -106,7 +158,8 @@ if n_snapshots_today > 1:
 
 display_cols = [
     "normalized_score", "source", "rank", "title", "status", "rank_fluctuation",
-    "sub_category", "category_name", "age_type", "noise_label",
+    "review_growth", "sub_category", "category_name", "age_type",
+    "noise_label", "abusive_label",
 ]
 column_config = {
     "normalized_score": st.column_config.ProgressColumn("점수", min_value=0, max_value=100, format="%.0f"),
@@ -118,7 +171,9 @@ column_config = {
     "sub_category": st.column_config.TextColumn("세부 카테고리"),
     "category_name": st.column_config.TextColumn("대분류"),
     "age_type": st.column_config.TextColumn("연령"),
+    "review_growth": st.column_config.NumberColumn("리뷰성장", format="%.2f"),
     "noise_label": st.column_config.CheckboxColumn("노이즈?", width="small"),
+    "abusive_label": st.column_config.CheckboxColumn("의심?", width="small"),
 }
 
 selection = st.dataframe(
