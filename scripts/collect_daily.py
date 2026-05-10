@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from khunter.collectors import naver_best, naver_datalab
-from khunter.repositories.snapshot_repo import append_snapshots
+from khunter.collectors import google_trends
+from khunter.repositories.snapshot_repo import append_snapshots, load_all
 
 LOG_PATH = ROOT / "data" / "logs" / "collect.log"
 RAW_DIR = ROOT / "data" / "raw"
@@ -50,6 +51,13 @@ def main() -> int:
     duration = time.time() - started
 
     n_rows = append_snapshots(all_snaps)
+
+    # 3) Google Trends — best-effort. 실패해도 진행.
+    df = load_all()
+    unique_kws = sorted(set(df["title"].dropna().tolist())) if not df.empty else []
+    trends = google_trends.fetch_keyword_trends(unique_kws[:40])  # 메모리/시간 제한 — top 40
+    n_trend_rows = google_trends.append_trends_csv(trends)
+    print(f"google_trends: status={trends['status']} rows={n_trend_rows} error={trends.get('error')}")
 
     success = [s.cambo_id for s in all_snaps if s.status == "success"]
     partial = [s.cambo_id for s in all_snaps if s.status == "partial"]

@@ -1,0 +1,23 @@
+# 스코어 가중치 — 변경 시 즉시 UI에 반영됨 (Phase 3 SCORE-04 인터페이스 동결).
+# 가중치 합이 1.0 보장 안 함. 절대값이 의미.
+weights:
+  status_signal: 1.0       # snxbest UP/DOWN/NEW/SOAR (가장 강한 즉시 신호)
+  rank_fluctuation: 0.4    # 순위 변동 폭 (UP/DOWN과 곱해짐)
+  rank_position: 0.3       # 절대 순위 보너스 (1위 = 100, 20위 = 5)
+  google_trends_4w: 0.0    # pytrends 4주 상승률 — 데이터 누적 후 0보다 큰 값으로 활성화
+
+seasonality:
+  enabled: false           # SCORE-06: 1년 데이터 누적 후 true 검토
+
+thresholds:
+  noise_avg_score: 30      # SCORE-03: 평균 점수 < 이 값이면 "노이즈" 라벨
+  accel_min_weeks: 8       # SCORE-02: 8주 미만 누적 시 가속도 비활성
+
+# snxbest status 텍스트 → 점수 매핑
+status_score_map:
+  UP: 1.0
+  DOWN: -1.0
+  NEW: 2.0
+  SOAR: 3.0
+  STAY: 0.0
+  SAME: 0.0
