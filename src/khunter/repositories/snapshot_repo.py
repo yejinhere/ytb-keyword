@@ -34,16 +34,13 @@ def load_all() -> pd.DataFrame:
 
 
 def latest_run_meta() -> dict:
-    """가장 최근 collected_at별로 캠브 status 요약."""
+    """각 (source, category, age) 캠브의 가장 최근 collected_at + status."""
     df = load_all()
     if df.empty:
         return {"last_collected_at": None, "cambos": []}
+    # 캠브별로 가장 최근 collected_at 행 찾기
+    idx = df.groupby(["source", "category_name", "age_type"])["collected_at"].idxmax()
+    last_per_cambo = df.loc[idx, ["source", "category_name", "age_type", "collected_at", "collector_status"]]
+    cambos = last_per_cambo.to_dict(orient="records")
     last_ts = df["collected_at"].max()
-    last_run = df[df["collected_at"] == last_ts]
-    cambos = (
-        last_run.groupby(["category_name", "age_type"])["collector_status"]
-        .first()
-        .reset_index()
-        .to_dict(orient="records")
-    )
     return {"last_collected_at": last_ts, "cambos": cambos}

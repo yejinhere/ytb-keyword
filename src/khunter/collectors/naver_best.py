@@ -3,6 +3,7 @@ import httpx
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
 from khunter.models import KeywordRow, Snapshot
+from khunter import cache
 
 API_URL = "https://snxbest.naver.com/api/v1/snxbest/keyword/rank"
 
@@ -56,7 +57,13 @@ def fetch_cambo(cambo: dict, client: httpx.Client | None = None) -> Snapshot:
             "sortType": "KEYWORD_POPULAR",
             "periodType": "DAILY",
         }
-        data = _http_get(client, params)
+        # 6h disk cache (INFRA-05)
+        cached = cache.get("naver_smartstore", params)
+        if cached is not None:
+            data = cached
+        else:
+            data = _http_get(client, params)
+            cache.put("naver_smartstore", params, data)
         snap.raw_response = data
         if not isinstance(data, list) or len(data) == 0:
             snap.status = "failed"

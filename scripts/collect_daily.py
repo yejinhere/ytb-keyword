@@ -1,30 +1,25 @@
-"""Daily collection CLI. Usage: uv run python scripts/collect_daily.py"""
+"""Daily collection CLI — 모든 시드 소스. Usage: uv run python scripts/collect_daily.py"""
 import json
 import sys
 import time
 from datetime import datetime, UTC
 from pathlib import Path
 
-# src layout 처리: 패키지 import path 추가
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from khunter.collectors.naver_best import fetch_all_cambos
+from khunter.collectors import naver_best, naver_datalab
 from khunter.repositories.snapshot_repo import append_snapshots
 
 LOG_PATH = ROOT / "data" / "logs" / "collect.log"
-RAW_DIR = ROOT / "data" / "raw" / "naver"
+RAW_DIR = ROOT / "data" / "raw"
 
 
-def main() -> int:
-    started = time.time()
-    snaps = fetch_all_cambos()
-    duration = time.time() - started
-
-    # raw 보존
+def _dump_raw(source: str, snaps):
     today = datetime.now(UTC).strftime("%Y-%m-%d")
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
-    raw_dump = {
+    out_dir = RAW_DIR / source
+    out_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
         s.cambo_id: {
             "status": s.status,
             "error": s.error,
@@ -33,28 +28,42 @@ def main() -> int:
         }
         for s in snaps
     }
-    raw_file = RAW_DIR / f"{today}.json"
-    raw_file.write_text(json.dumps(raw_dump, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / f"{today}.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
-    # CSV append
-    n_rows = append_snapshots(snaps)
 
-    # 로깅
-    success = [s.cambo_id for s in snaps if s.status == "success"]
-    partial = [s.cambo_id for s in snaps if s.status == "partial"]
-    failed = [s.cambo_id for s in snaps if s.status == "failed"]
+def main() -> int:
+    started = time.time()
+    all_snaps = []
+
+    # 1) 네이버 스마트스토어 베스트 (4 캠브)
+    snx = naver_best.fetch_all_cambos()
+    _dump_raw("naver", snx)
+    all_snaps.extend(snx)
+
+    # 2) 네이버 데이터랩 쇼핑인사이트 (4 캠브)
+    dl = naver_datalab.fetch_all_cambos()
+    _dump_raw("datalab", dl)
+    all_snaps.extend(dl)
+
+    duration = time.time() - started
+
+    n_rows = append_snapshots(all_snaps)
+
+    success = [s.cambo_id for s in all_snaps if s.status == "success"]
+    partial = [s.cambo_id for s in all_snaps if s.status == "partial"]
+    failed = [s.cambo_id for s in all_snaps if s.status == "failed"]
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     ts = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     log_line = (
-        f"{ts} "
-        f"rows={n_rows} success={success} partial={partial} failed={failed} "
+        f"{ts} rows={n_rows} success={success} partial={partial} failed={failed} "
         f"duration={duration:.2f}s"
     )
     with LOG_PATH.open("a", encoding="utf-8") as f:
         f.write(log_line + "\n")
     print(log_line)
 
-    # exit code: 모두 실패면 비0
     return 0 if (success or partial) else 2
 
 
