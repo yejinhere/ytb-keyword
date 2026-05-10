@@ -31,7 +31,8 @@
   1. 사용자가 DevTools Network 분석으로 네이버 베스트의 셀렉터 또는 XHR 엔드포인트를 식별한 노트가 남는다
   2. raw HTML 또는 JSON 응답이 디스크에 1개 이상 파일로 저장되어 있다
   3. 저장된 raw 파일을 열어보면 top 20 키워드 텍스트가 실제로 들어있는 것을 육안으로 확인할 수 있다
-**Plans:** TBD
+**Plans:** 1 plan
+  - [ ] 00-01-PLAN.md — uv+Playwright 환경 부트스트랩 + 4개 캠브 raw 수집 스파이크 + FINDINGS.md
 
 ### Phase 1: 스캐폴딩 + 파싱 + Streamlit 슬라이스
 **Goal:** "오늘의 네이버 top 20"이 화면에 뜬다
@@ -163,7 +164,7 @@
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 0. SPOF 사전 검증 (반나절) | 0/0 | Not started | - |
+| 0. SPOF 사전 검증 (반나절) | 0/1 | Planned | - |
 | 1. 스캐폴딩 + 파싱 + Streamlit 슬라이스 | 0/0 | Not started | - |
 | 2. 데이터랩 시드 확장 + 캐시 | 0/0 | Not started | - |
 | 3. 구글 트렌드 + 스코어링 인터페이스 확정 | 0/0 | Not started | - |
