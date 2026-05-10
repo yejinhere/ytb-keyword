@@ -94,17 +94,64 @@
 
 ## Traceability
 
-(Updated during roadmap creation in next step.)
+> Note: Phase 0은 SPOF de-risking 스파이크(반나절)로 v1 REQ-ID 직접 매핑이 없다. DISC-01의 실제 구현은 Phase 1에서 수행되지만 Phase 0의 셀렉터/엔드포인트 발견 결과에 의존한다.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| (Empty until ROADMAP.md created) | | |
+| DISC-01 | Phase 1 | Pending |
+| DISC-02 | Phase 2 | Pending |
+| DISC-03 | Phase 2 | Pending |
+| DISC-04 | Phase 1 | Pending |
+| DISC-05 | Phase 1 | Pending |
+| TREND-01 | Phase 3 | Pending |
+| TREND-02 | Phase 3 | Pending |
+| SIGNAL-01 | Phase 4 | Pending |
+| SIGNAL-02 | Phase 4 | Pending |
+| VAL-01 | Phase 5 | Pending |
+| VAL-02 | Phase 5 | Pending |
+| VAL-03 | Phase 5 | Pending |
+| VAL-04 | Phase 5 | Pending |
+| SCORE-01 | Phase 3 | Pending |
+| SCORE-02 | Phase 3 | Pending |
+| SCORE-03 | Phase 3 | Pending |
+| SCORE-04 | Phase 4 | Pending |
+| SCORE-05 | Phase 4 | Pending |
+| SCORE-06 | Phase 3 | Pending |
+| UI-01 | Phase 1 | Pending |
+| UI-02 | Phase 3 | Pending |
+| UI-03 | Phase 5 | Pending |
+| UI-04 | Phase 5 | Pending |
+| UI-05 | Phase 2 | Pending |
+| UI-06 | Phase 1 | Pending |
+| UI-07 | Phase 4 | Pending |
+| UI-08 | Phase 4 | Pending |
+| INFRA-01 | Phase 1 | Pending |
+| INFRA-02 | Phase 1 | Pending |
+| INFRA-03 | Phase 1 | Pending |
+| INFRA-04 | Phase 6 | Pending |
+| INFRA-05 | Phase 2 | Pending |
+| INFRA-06 | Phase 1 | Pending |
+| REPORT-01 | (v1.x — deferred) | Deferred |
+| SCORE-07 | (v1.x — deferred) | Deferred |
+| LLM-01 | (v2 — deferred) | Deferred |
+| LLM-02 | (v2 — deferred) | Deferred |
+| EXP-01 | (v2 — deferred) | Deferred |
 
 **Coverage:**
 - v1 requirements: 38 total
-- Mapped to phases: 0 (pending roadmap)
-- Unmapped: 38 ⚠️
+- Mapped to phases: 38 ✓
+- Unmapped: 0
+- Phase 0: 0 v1 REQ-IDs (de-risking 스파이크)
+
+**Phase distribution:**
+- Phase 0: 0 requirements (SPOF 사전 검증 스파이크 — DISC-01 구현이 이 결과에 의존)
+- Phase 1: 9 requirements (DISC-01, DISC-04, DISC-05, INFRA-01, INFRA-02, INFRA-03, INFRA-06, UI-01, UI-06)
+- Phase 2: 4 requirements (DISC-02, DISC-03, INFRA-05, UI-05)
+- Phase 3: 7 requirements (TREND-01, TREND-02, SCORE-01, SCORE-02, SCORE-03, SCORE-06, UI-02)
+- Phase 4: 6 requirements (SIGNAL-01, SIGNAL-02, SCORE-04, SCORE-05, UI-07, UI-08)
+- Phase 5: 6 requirements (VAL-01, VAL-02, VAL-03, VAL-04, UI-03, UI-04)
+- Phase 6: 1 requirement (INFRA-04)
 
 ---
 *Requirements defined: 2026-05-10*
-*Last updated: 2026-05-10 after initial definition*
+*Last updated: 2026-05-10 — Phase 0 추가에 따른 traceability 노트 갱신 (REQ-ID 매핑은 변경 없음)*
