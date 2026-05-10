@@ -35,7 +35,11 @@ with top_cols[0]:
     if meta["last_collected_at"]:
         st.metric("마지막 갱신 (UTC)", meta["last_collected_at"])
     else:
-        st.warning("아직 수집된 데이터가 없습니다. `uv run python scripts/collect_daily.py` 실행하세요.")
+        st.info(
+            "📭 아직 수집된 데이터가 없습니다.\n\n"
+            "**로컬 사용:** `uv run python scripts/collect_daily.py`\n\n"
+            "**배포 사이트라면:** 데이터는 본인 맥북에서 수집·커밋한 후 배포에 반영됩니다."
+        )
 with top_cols[1]:
     if meta["cambos"]:
         chips = []

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+launchd 템플릿. {{REPO_ROOT}} placeholder는 install_launchd.sh가 치환.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.khunter.daily</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{REPO_ROOT}}/scripts/run_daily.sh</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>{{REPO_ROOT}}</string>
+
+    <!-- 09:00 KST 매일 (launchd는 로컬 시간 기준) -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>9</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+
+    <!-- 컴퓨터 슬립 중에 시간 지나면 깨자마자 1회 실행 -->
+    <key>RunAtLoad</key>
+    <false/>
+
+    <!-- launchd 자체 stdout/stderr — run_daily.sh 내부에도 별도 로그 있음 -->
+    <key>StandardOutPath</key>
+    <string>{{REPO_ROOT}}/data/logs/launchd.stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>{{REPO_ROOT}}/data/logs/launchd.stderr.log</string>
+
+    <!-- 환경변수 -->
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/Users/{{USER}}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+        <key>HOME</key>
+        <string>/Users/{{USER}}</string>
+    </dict>
+</dict>
+</plist>
