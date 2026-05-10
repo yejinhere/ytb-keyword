@@ -51,15 +51,22 @@ selected_cats = st.sidebar.multiselect("카테고리", cat_options, default=cat_
 status_options = sorted(df["status"].dropna().unique().tolist())
 selected_statuses = st.sidebar.multiselect("순위 상태 (UP/DOWN/NEW/SOAR)", status_options, default=status_options)
 
+day_df = df[df["collected_at"].str.startswith(selected_date)]
+# 같은 날짜에 여러 스냅샷이 있으면 가장 최근 collected_at만 표시
+latest_ts_for_day = day_df["collected_at"].max() if not day_df.empty else None
 filt = (
-    df["collected_at"].str.startswith(selected_date)
+    (df["collected_at"] == latest_ts_for_day)
     & df["age_type"].isin(selected_ages)
     & df["category_name"].isin(selected_cats)
     & df["status"].isin(selected_statuses)
 )
 view = df.loc[filt].copy()
 
-st.subheader(f"키워드 리스트 — {selected_date}  ({len(view)} rows)")
+n_snapshots_today = day_df["collected_at"].nunique()
+header_suffix = f" — 최근 스냅샷 {latest_ts_for_day}" if n_snapshots_today > 1 else ""
+st.subheader(f"키워드 리스트 — {selected_date}  ({len(view)} rows){header_suffix}")
+if n_snapshots_today > 1:
+    st.caption(f"오늘 누적 스냅샷 {n_snapshots_today}개 중 가장 최근 것만 표시 (이전 스냅샷도 CSV에는 보존됨)")
 
 # 정렬: rank ASC 기본, 사용자 컬럼 클릭으로 변경 가능
 view = view.sort_values(["category_name", "age_type", "rank"]).reset_index(drop=True)
